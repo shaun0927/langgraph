@@ -9,7 +9,9 @@ import os
 from collections.abc import Iterable
 from typing import cast
 
-STRICT_MSGPACK_ENABLED = os.getenv("LANGGRAPH_STRICT_MSGPACK", "false").lower() in (
+STRICT_MSGPACK_RAW = os.getenv("LANGGRAPH_STRICT_MSGPACK")
+STRICT_MSGPACK_CONFIGURED = STRICT_MSGPACK_RAW is not None
+STRICT_MSGPACK_ENABLED = (STRICT_MSGPACK_RAW or "false").lower() in (
     "1",
     "true",
     "yes",

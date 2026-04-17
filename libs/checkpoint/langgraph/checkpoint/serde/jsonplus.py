@@ -80,19 +80,15 @@ class JsonPlusSerializer(SerializerProtocol):
         ) = _lg_msgpack._SENTINEL,
         __unpack_ext_hook__: Callable[[int, bytes], Any] | None = None,
     ) -> None:
+        self._warn_on_implicit_permissive_msgpack = False
         if allowed_msgpack_modules is _lg_msgpack._SENTINEL:
             if _lg_msgpack.STRICT_MSGPACK_ENABLED:
                 # Strict: only SAFE_MSGPACK_TYPES are allowed.
                 allowed_msgpack_modules = None
             else:
-                global _PERMISSIVE_DEFAULT_WARNED
-                if not _PERMISSIVE_DEFAULT_WARNED:
-                    warnings.warn(
-                        _PERMISSIVE_DEFAULT_WARNING,
-                        FutureWarning,
-                        stacklevel=2,
-                    )
-                    _PERMISSIVE_DEFAULT_WARNED = True
+                self._warn_on_implicit_permissive_msgpack = (
+                    not _lg_msgpack.STRICT_MSGPACK_CONFIGURED
+                )
                 # Permissive (default): all types allowed with a warning.
                 # Set LANGGRAPH_STRICT_MSGPACK=true to lock this down.
                 allowed_msgpack_modules = True
@@ -274,6 +270,7 @@ class JsonPlusSerializer(SerializerProtocol):
         elif type_ == "json":
             return json.loads(data_, object_hook=self._reviver)
         elif type_ == "msgpack":
+            self._warn_if_implicit_permissive_msgpack()
             return ormsgpack.unpackb(
                 data_, ext_hook=self._unpack_ext_hook, option=ormsgpack.OPT_NON_STR_KEYS
             )
@@ -281,6 +278,16 @@ class JsonPlusSerializer(SerializerProtocol):
             return pickle.loads(data_)
         else:
             raise NotImplementedError(f"Unknown serialization type: {type_}")
+
+    def _warn_if_implicit_permissive_msgpack(self) -> None:
+        global _PERMISSIVE_DEFAULT_WARNED
+        if self._warn_on_implicit_permissive_msgpack and not _PERMISSIVE_DEFAULT_WARNED:
+            warnings.warn(
+                _PERMISSIVE_DEFAULT_WARNING,
+                FutureWarning,
+                stacklevel=3,
+            )
+            _PERMISSIVE_DEFAULT_WARNED = True
 
 
 # --- msgpack ---

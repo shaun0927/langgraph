@@ -585,22 +585,25 @@ def test_msgpack_safe_types_no_warning(caplog: pytest.LogCaptureFixture) -> None
 def test_msgpack_pydantic_warns_by_default(caplog: pytest.LogCaptureFixture) -> None:
     """Pydantic models not in allowlist should log warning but still deserialize."""
     current = _lg_msgpack.STRICT_MSGPACK_ENABLED
+    current_configured = _lg_msgpack.STRICT_MSGPACK_CONFIGURED
     current_warned = jsonplus._PERMISSIVE_DEFAULT_WARNED
     _lg_msgpack.STRICT_MSGPACK_ENABLED = False
+    _lg_msgpack.STRICT_MSGPACK_CONFIGURED = False
     jsonplus._PERMISSIVE_DEFAULT_WARNED = False
-    with pytest.warns(FutureWarning, match="permissive msgpack deserialization"):
-        serde = JsonPlusSerializer()
+    serde = JsonPlusSerializer()
 
     obj = MyPydantic(foo="test", bar=42, inner=InnerPydantic(hello="world"))
 
     caplog.clear()
     dumped = serde.dumps_typed(obj)
-    result = serde.loads_typed(dumped)
+    with pytest.warns(FutureWarning, match="permissive msgpack deserialization"):
+        result = serde.loads_typed(dumped)
 
     assert "unregistered type" in caplog.text.lower()
     assert "allowed_msgpack_modules" in caplog.text
     assert result == obj
     _lg_msgpack.STRICT_MSGPACK_ENABLED = current
+    _lg_msgpack.STRICT_MSGPACK_CONFIGURED = current_configured
     jsonplus._PERMISSIVE_DEFAULT_WARNED = current_warned
 
 
@@ -625,18 +628,58 @@ def test_msgpack_env_strict_default(
 
 def test_msgpack_explicit_permissive_opt_in_skips_default_warning() -> None:
     current = _lg_msgpack.STRICT_MSGPACK_ENABLED
+    current_configured = _lg_msgpack.STRICT_MSGPACK_CONFIGURED
     current_warned = jsonplus._PERMISSIVE_DEFAULT_WARNED
     _lg_msgpack.STRICT_MSGPACK_ENABLED = False
+    _lg_msgpack.STRICT_MSGPACK_CONFIGURED = False
     jsonplus._PERMISSIVE_DEFAULT_WARNED = False
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        JsonPlusSerializer(allowed_msgpack_modules=True)
+        serde = JsonPlusSerializer(allowed_msgpack_modules=True)
+        serde.loads_typed(
+            (
+                "msgpack",
+                serde.dumps_typed(
+                    MyPydantic(foo="x", bar=1, inner=InnerPydantic(hello="y"))
+                )[1],
+            )
+        )
 
     assert not any(
         "permissive msgpack deserialization" in str(w.message) for w in caught
     )
     _lg_msgpack.STRICT_MSGPACK_ENABLED = current
+    _lg_msgpack.STRICT_MSGPACK_CONFIGURED = current_configured
+    jsonplus._PERMISSIVE_DEFAULT_WARNED = current_warned
+
+
+def test_msgpack_explicit_env_permissive_skips_default_warning() -> None:
+    current = _lg_msgpack.STRICT_MSGPACK_ENABLED
+    current_configured = _lg_msgpack.STRICT_MSGPACK_CONFIGURED
+    current_warned = jsonplus._PERMISSIVE_DEFAULT_WARNED
+    _lg_msgpack.STRICT_MSGPACK_ENABLED = False
+    _lg_msgpack.STRICT_MSGPACK_CONFIGURED = True
+    jsonplus._PERMISSIVE_DEFAULT_WARNED = False
+
+    serde = JsonPlusSerializer()
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        serde.loads_typed(
+            (
+                "msgpack",
+                serde.dumps_typed(
+                    MyPydantic(foo="x", bar=1, inner=InnerPydantic(hello="y"))
+                )[1],
+            )
+        )
+
+    assert not any(
+        "permissive msgpack deserialization" in str(w.message) for w in caught
+    )
+    _lg_msgpack.STRICT_MSGPACK_ENABLED = current
+    _lg_msgpack.STRICT_MSGPACK_CONFIGURED = current_configured
     jsonplus._PERMISSIVE_DEFAULT_WARNED = current_warned
 
 
